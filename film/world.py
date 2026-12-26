@@ -36,7 +36,7 @@ def camera_at(f):
     DK = np.array([(np.array(a, float) / np.linalg.norm(a)) if a is not None else dirT(b) for a, b in zip(dk, tk)])
     v = PchipInterpolator(K, DK)(t); v /= np.linalg.norm(v)
     # target slides from the flower to the lake, then on to the animal, weighted by scale
-    w1 = 1 - math.exp(-(d / 95)**2.0); w2 = smooth(ld, math.log(850.), math.log(3000.)); w3 = smooth(ld, math.log(3200.), math.log(11000.)); w4 = smooth(ld, math.log(15000), math.log(45000))
+    w1 = 1 - math.exp(-(d / 95)**2.0); w2 = smooth(ld, math.log(850.), math.log(3000.)); w3 = smooth(ld, math.log(4600.), math.log(15000.)); w4 = smooth(ld, math.log(15000), math.log(45000))
     tg = top * (1 - w1) + L * w1; tg = tg * (1 - w2) + head * w2; tg = tg * (1 - w3) + body * w3; tg = tg * (1 - w4) + far * w4
     tg = tg + np.array([0, 0, 1.]) * (.40 * d * float(smooth(ld, math.log(1.), math.log(9.)) * (1 - smooth(ld, math.log(45.), math.log(330.)))))
     uk = smooth(t, 5.0, 9.6); up = np.array([0, 0, 1.]) * (1 - uk) + np.array([0, 1., 0]) * uk; w = smooth(t, 16.0, 20.5); up = up * (1 - w) + TUP * w
@@ -49,7 +49,7 @@ def eye_state(f):
     pup = .40 - .17 * smooth(a, 2.2, 3.4) + .012 * math.sin(t * 2.1); g = smooth(a, 4.0, 4.5) * 9 * (1 - .4 * smooth(a, 6, 6.6))
     return c, pup, (-g, g * .25)
 def flip_phase(f): return 2 * math.pi * (f / FPS) / 7.6 + 2.2
-def exposure(f): t = f / FPS; return float(1.12 + .33 * smooth(t, 7.5, 10) - .33 * smooth(t, 17, 22))
+def exposure(f): t = f / FPS; return float(1.12 + .40 * smooth(t, -4.0, -1.0) * (1 - smooth(t, 1.8, 4.6)) + .33 * smooth(t, 7.5, 10) - .33 * smooth(t, 17, 22))      # f < 0: still on the wing
 def steam_amount(f): t = f / FPS; return .72 * float(smooth(t, 3.0, 5.5) * (1 - .55 * smooth(t, BL0 - .6, BL0 + .8)) * (1 - smooth(t, 18, 23)))
 
 def falls():
@@ -60,16 +60,17 @@ def falls():
         if rv[i] < .12 or len(out) >= 34: break
         if any(abs((a[i] - b + np.pi) % (2 * np.pi) - np.pi) < .085 for b in used) or abs(a[i]) < .22: continue
         used.append(a[i]); r = float(TG.shell_outline(np.array(a[i]))) * 1.004; c, s = math.cos(a[i]), math.sin(a[i])
-        out.append((r * c + TG.SHX, r * s, -30., rng.uniform(20, 62) * (.6 + .7 * rv[i]), c, s, rng.uniform(1300, 2500)))
+        out.append((r * c + TG.SHX, r * s, -30., rng.uniform(20, 62) * (.6 + .7 * rv[i]), c, s, rng.uniform(1900, 3300)))
     return np.array(out)
 
 # ------------------------------------------------------------------ scene assembly
+MEADOW_END = int((BL0 + 1.36) * FPS)      # the closing lid has folded over the meadow by now; when it opens again only skin is left
 def build(fr, npz, preview=False):
     import spring as SP, plants as PL, turtle as TT
     lo, hi = min(fr) / FPS, max(fr) / FPS; rng = np.random.default_rng(0)
-    near = lo < 7.0; wide = hi > 17.0; ob = {}
-    S = SP.Spring(npz, detail=1.0 if lo < 14 else .5, max_trees=60000); ob['S'] = S
-    if near: meadow(S, lo, preview)
+    near = min(fr) < MEADOW_END; wide = hi > 17.0; ob = {}
+    S = SP.Spring(npz, detail=1.0 if lo < 24 else .5, max_trees=60000); ob['S'] = S
+    if near: old = set(bpy.data.objects); meadow(S, lo, preview); ob['meadow'] = [o for o in bpy.data.objects if o not in old]
     if lo < 21: ob['birds'] = birds()
     if wide:
         d = S.T.d; s = S.T; root = s.root
@@ -173,6 +174,7 @@ def birds():
 
 def pose(ob, f):
     import turtle as TT
+    for o in ob.get('meadow', []): o.hide_render = f >= MEADOW_END
     if 'birds' in ob: ob['birds'].data.vertices.foreach_set('co', bird_verts(f / FPS - 6).astype(np.float32).ravel()); ob['birds'].data.update()
     S = ob['S']; S.water_t(f / FPS); c, p, g = eye_state(f); S.pose(c, p, g)
     if hasattr(S.T, 'fl') and S.T.fl: S.T.pose(flip_phase(f))

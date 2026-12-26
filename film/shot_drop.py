@@ -28,10 +28,10 @@ def lens_nodes(g, img, idx=None, hero=False):
     N = g.geo('Normal'); I = g.geo('Incoming'); c = g.vm('DOT_PRODUCT', N, I); perp = g.vm('SUBTRACT', N, g.vm('SCALE', I, scale=c)); v = g.n('ShaderNodeVectorTransform', {0: perp}, vector_type='VECTOR', convert_from='WORLD', convert_to='CAMERA'); s = g.n('ShaderNodeSeparateXYZ', {0: v}, out=None)
     rho = g.m('MINIMUM', g.vm('LENGTH', perp), .9995); ti = g.m('ARCSINE', rho); tt = g.m('ARCSINE', g.m('DIVIDE', rho, 1.333)); p = g.m('SUBTRACT', rho, g.m('MULTIPLY', g.m('SQRT', g.m('SUBTRACT', 1, g.m('MULTIPLY', rho, rho))), g.m('TANGENT', g.m('SUBTRACT', ti, tt)))); k = g.m('DIVIDE', p, g.m('MAXIMUM', rho, 1e-4))
     px, py = g.m('MULTIPLY', s.outputs[0], k), g.m('MULTIPLY', s.outputs[1], k)
-    u = g.m('ADD', .5, g.m('MULTIPLY', px, .5 * 9 / 16 * 1.02)); w = g.m('ADD', .5, g.m('MULTIPLY', py, .5 * 1.02))
+    f = .71 if hero else .51; u = g.m('ADD', .5, g.m('MULTIPLY', px, f * 9 / 16)); w = g.m('ADD', .5, g.m('MULTIPLY', py, f))
     if hero:
-        kv = g.N.new('ShaderNodeValue'); kv.name = 'K'; K = kv.outputs[0]; win = g.n('ShaderNodeSeparateXYZ', {0: g.tc('Window')}, out=None)
-        u = g.m('ADD', g.m('MULTIPLY', win.outputs[0], g.m('SUBTRACT', 1, K)), g.m('MULTIPLY', u, K)); w = g.m('ADD', g.m('MULTIPLY', win.outputs[1], g.m('SUBTRACT', 1, K)), g.m('MULTIPLY', w, K))
+        kv = g.N.new('ShaderNodeValue'); kv.name = 'K'; K = kv.outputs[0]; win = g.n('ShaderNodeSeparateXYZ', {0: g.tc('Window')}, out=None); lv = g.N.new('ShaderNodeValue'); lv.name = 'LENS'; Q = lv.outputs[0]
+        u = g.m('ADD', g.m('MULTIPLY', win.outputs[0], g.m('SUBTRACT', 1, Q)), g.m('MULTIPLY', u, Q)); w = g.m('ADD', g.m('MULTIPLY', win.outputs[1], g.m('SUBTRACT', 1, Q)), g.m('MULTIPLY', w, Q))
     else: u = g.m('DIVIDE', g.m('ADD', u, idx), NPL); K = 1.0
     t = g.N.new('ShaderNodeTexImage'); t.image = img; t.extension = 'EXTEND'; t.interpolation = 'Cubic'; g.L.new(g.n('ShaderNodeCombineXYZ', {0: u, 1: w}), t.inputs[0])
     return t.outputs[0], rho, K
@@ -107,6 +107,6 @@ def night(f): return float(smooth(f / 24., 6.2, 9.3))
 def frame(sc, st, f):
     e, t, up, lens, foc, fst = camera_at(f); st['cam'].data.dof.use_dof = False; look(st['cam'], e, t, up, lens, foc, fst); st['cam'].data.clip_start = .02
     fs = st['hero_files']; p = fs[min(f, len(fs) - 1)]; st['img'].filepath = p; st['img'].reload()
-    hm, dm = st['mats']; hm.node_tree.nodes['K'].outputs[0].default_value = float(smooth(f / 24., .85, 2.3)); n = night(f)
+    hm, dm = st['mats']; hm.node_tree.nodes['K'].outputs[0].default_value = float(smooth(f / 24., .85, 2.3)); hm.node_tree.nodes['LENS'].outputs[0].default_value = float(smooth(f / 24., 1.45, 3.3)); n = night(f)
     for m in (hm, dm): m.node_tree.nodes['NIGHT'].outputs[0].default_value = n
     sc.world.node_tree.nodes['BG'].inputs[1].default_value = 1.7 * (1 - .992 * n); st['sun'].data.energy = 5.0 * (1 - .97 * n); st['key'].data.energy = 2.4 * (1 - .93 * n)

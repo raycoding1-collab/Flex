@@ -68,3 +68,8 @@ def drops(bf):
 def frame(sc, st, f):
     st['bf'].pose(WD.wing_angle(wing_f(f))); e, t, up, lens, foc, fst = camera_at(f); cam = st['cam']; look(cam, e, t, up, lens, foc, fst); cam.data.clip_start = foc * .03
     if fst is None: cam.data.dof.use_dof = False
+
+def subject_motion(f0, f):
+    """Rigid motion of the wing between f0 and f (4x4) and how much the wing, rather than the world, fills the frame."""
+    def X(g): P, M = wing_point(SPOT, g, 0, SIDE, LIFT); A = np.eye(4); A[:3, :3], A[:3, 3] = M, P; return A
+    t = f0 / 24.; return X(f0) @ np.linalg.inv(X(f)), (0. if f0 >= 900 or f0 < 0 else float(smooth(t, 7.4, 9.0)))

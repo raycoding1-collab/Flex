@@ -1,1 +1,17 @@
-{"tag": "draft-1", "res": [640, 360], "spp": 8, "stride": 2, "vox": 8, "step": 15, "adaptive": 0.03, "preview": true}
+{
+ "tag": "nested-1080p",
+ "res": [
+  1920,
+  1080
+ ],
+ "spp": 24,
+ "mult": {
+  "E": 2,
+  "A": 1.15
+ },
+ "stride": 1,
+ "vox": 6,
+ "step": 12,
+ "adaptive": 0.02,
+ "preview": false
+}

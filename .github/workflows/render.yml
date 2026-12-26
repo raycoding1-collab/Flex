@@ -4,10 +4,23 @@ on:
     paths: ['farm/job.json']
 permissions:
   contents: write
+  actions: read
 concurrency: { group: render, cancel-in-progress: true }
 env: { NODES: 20 }
 jobs:
+  prepare:          # geometry, light and universe are built once so that every machine sees the same world
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/blender, key: blender-5.1.2-py-v3 }
+      - run: ./farm/setup.sh
+      - run: ~/blender/5.1/python/bin/python3.13 farm/node.py 0 0 1
+      - uses: actions/upload-artifact@v4
+        with: { name: shared, path: shared, retention-days: 5, compression-level: 0 }
   world:            # phase 1: butterfly, meadow, spring, turtle
+    needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy: { fail-fast: false, max-parallel: 20, matrix: { node: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19] } }
@@ -16,6 +29,8 @@ jobs:
       - uses: actions/cache@v4
         with: { path: ~/blender, key: blender-5.1.2-py-v3 }
       - run: ./farm/setup.sh
+      - uses: actions/download-artifact@v4
+        with: { name: shared, path: shared }
       - run: ~/blender/5.1/python/bin/python3.13 farm/node.py 1 ${{ matrix.node }} $NODES
       - uses: actions/upload-artifact@v4
         with: { name: "f1-${{ matrix.node }}", path: out, retention-days: 5, compression-level: 0 }
@@ -33,6 +48,10 @@ jobs:
       - run: ./farm/setup.sh
       - uses: actions/download-artifact@v4
         with: { pattern: lin-*, path: lin, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { name: shared, path: shared }
+      - run: ./farm/reuse.sh 'lin-*' lin
+        env: { GH_TOKEN: "${{ github.token }}" }
       - run: ~/blender/5.1/python/bin/python3.13 farm/node.py 2 ${{ matrix.node }} $NODES
       - uses: actions/upload-artifact@v4
         with: { name: "f2-${{ matrix.node }}", path: out, retention-days: 5, compression-level: 0 }
@@ -46,6 +65,8 @@ jobs:
       - run: ./farm/setup.sh; sudo apt-get install -y -qq ffmpeg >/dev/null
       - uses: actions/download-artifact@v4
         with: { pattern: f*, path: frames, merge-multiple: true }
+      - run: ./farm/reuse.sh 'f*' frames
+        env: { GH_TOKEN: "${{ github.token }}" }
       - run: |
           PY=~/blender/5.1/python/bin/python3.13; ls frames | wc -l
           [ -f film/score.py ] && $PY film/score.py score.wav || true

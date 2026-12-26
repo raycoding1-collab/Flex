@@ -13,7 +13,7 @@ SUN_COL = (1.0, .80, .56)
 def sky_nodes(sc, up, sund, strength=1.0):
     def f(g):
         d = g.vm('NORMALIZE', g.tc('Generated')); h = g.vm('DOT_PRODUCT', d, tuple(up)); s = g.vm('DOT_PRODUCT', d, tuple(sund))
-        col = g.ramp(g.map(h, -1, 1), [(0, (.42, .40, .44)), (.44, (.62, .52, .48)), (.505, (.95, .66, .42)), (.545, (.62, .56, .55)), (.64, (.17, .32, .55)), (1, (.030, .095, .30))])
+        col = g.ramp(g.map(h, -1, 1), [(0, (.40, .40, .46)), (.44, (.60, .52, .50)), (.503, (.98, .66, .40)), (.530, (.66, .53, .46)), (.575, (.27, .37, .54)), (.66, (.085, .21, .47)), (1, (.020, .070, .26))])
         gl = g.m('POWER', g.m('MAXIMUM', s, 0), 9); gl2 = g.m('POWER', g.m('MAXIMUM', s, 0), 90)
         col = g.mix(1, col, g.n('ShaderNodeCombineColor', {0: g.m('MULTIPLY', gl, .55), 1: g.m('MULTIPLY', gl, .34), 2: g.m('MULTIPLY', gl, .16)}), 'ADD')
         col = g.mix(1, col, g.n('ShaderNodeCombineColor', {0: g.m('MULTIPLY', gl2, 2.2), 1: g.m('MULTIPLY', gl2, 1.5), 2: g.m('MULTIPLY', gl2, .8)}), 'ADD')
@@ -72,7 +72,7 @@ class Spring:
         F = grid_faces(160, 720, wrap_v=True); s.water_m = mat_water()
         s.water = mesh('water', np.column_stack([x, y, EY.cap(x, y)]), F, s.water_m)
         rr = R.ravel() / 112; dep = .35 + 5.5 * smooth(1 - rr, 0, .5) + 16 * smooth(1 - rr, .55, .95)
-        s.iris_m = mat_iris(); s.iris = mesh('iris', np.column_stack([x, y, EY.cap(x, y) - dep]), F, s.iris_m)
+        s.iris_xy = (x, y, np.maximum(dep, 1.3)); dep = s.iris_xy[2]; s.iris_m = mat_iris(); s.iris = mesh('iris', np.column_stack([x, y, EY.cap(x, y) - dep]), F, s.iris_m)
         # lids
         lm = mat_lid(); s.lids = {}; s.grid = EY.lid_grid(*lid_res)
         for up in (True, False):
@@ -118,4 +118,4 @@ class Spring:
             if hasattr(s, 'lt'):
                 t, iu, js, yaw = s.lt[up]; P, D = s.lid_pts(up, iu, js, close); t.data.vertices.foreach_set('co', P.astype(np.float32).ravel()); t.data.attributes['rot'].data.foreach_set('value', align_z(D, yaw).astype(np.float32).ravel()); t.data.update(); t.update_tag()
         s.iris_m.node_tree.nodes['PUPIL'].outputs[0].default_value = pupil
-        s.iris.location = (gaze[0], gaze[1], 0)
+        x, y, dep = s.iris_xy; s.iris.location = (gaze[0], gaze[1], 0); s.iris.data.vertices.foreach_set('co', np.column_stack([x, y, EY.cap(x + gaze[0], y + gaze[1]) - dep]).astype(np.float32).ravel()); s.iris.data.update(); s.iris.update_tag()

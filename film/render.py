@@ -18,5 +18,7 @@ if fr:
     for f in fr:
         # camera at shutter open / centre / shutter close, for analytic motion blur in post
         cj = []
-        for h in (-.25, 0, .25): c = cam_at(f + h); cj.append(dict(M=look_matrix(*c[:3]).tolist(), lens=float(c[3])))
+        for h in (-.25, 0, .25):
+            c = cam_at(f + h); M = look_matrix(*c[:3]); cj.append(dict(M=np.array(M).tolist(), lens=float(c[3])))
+            if hasattr(mod, 'subject_motion'): X, w = mod.subject_motion(f, f + h); cj[-1].update(S=(X @ np.array(M)).tolist(), w=w)      # camera as seen from the moving subject
         json.dump(cj, open('%s/%s_%05d.json' % (a.out, a.shot, f), 'w')); mod.frame(sc, st, f); tmp = '%s/tmp_%05d.exr' % (a.out, f); render(sc, tmp, True); os.rename(tmp, '%s/%s_%05d.exr' % (a.out, a.shot, f))

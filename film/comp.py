@@ -20,14 +20,19 @@ def bloom(x, thr=1.1, amt=.10):
 def save8(x, p):
     from PIL import Image
     s = np.where(x <= .0031308, x * 12.92, 1.055 * np.maximum(x, 1e-9)**(1 / 2.4) - .055); n = np.random.default_rng(abs(hash(p)) % 2**32).uniform(-.5, .5, x.shape); Image.fromarray(np.clip(s * 255 + n + .5, 0, 255).astype(np.uint8)).save(p, quality=int(os.environ.get('JPGQ', 96)), subsampling=0)
-def motion_blur(im, z, cams, n=11, zbg=None):
-    """180-degree shutter from depth + the true camera path (gather along each pixel's screen-space track)"""
+SHUTTER = .5      # fraction of a 180-degree shutter
+def motion_blur(im, z, cams, n=11):
+    """shutter blur from depth + the true camera path (gather along each pixel's screen-space track)"""
     import cv2
-    H, W = z.shape; y, x = np.mgrid[0:H, 0:W].astype(np.float32); C = np.array(cams[1]['M']); L = cams[1]['lens']; tx = 18 / L; u = (2 * (x + .5) / W - 1) * tx; v = -(2 * (y + .5) / H - 1) * tx * H / W
-    D = np.stack([u, v, -np.ones_like(u)], -1) @ C[:3, :3].T; zz = np.minimum(z, 1e7); P = D * zz[..., None]; out = []
-    for c in (cams[0], cams[2]):
-        M = np.array(c['M']); q = (P + (C[:3, 3] - M[:3, 3])) @ M[:3, :3]; t2 = 18 / c['lens']; w = np.maximum(-q[..., 2], 1e-9); out.append(np.stack([(q[..., 0] / w / t2 + 1) * W / 2 - .5 - x, (-q[..., 1] / w / t2 * W / H + 1) * H / 2 - .5 - y], -1))
-    d = np.clip((out[1] - out[0]), -.09 * W, .09 * W); d = cv2.GaussianBlur(d.astype(np.float32), (0, 0), 3.5 * W / 1920)
+    H, W = z.shape; y, x = np.mgrid[0:H, 0:W].astype(np.float32); L = cams[1]['lens']; tx = 18 / L; u = (2 * (x + .5) / W - 1) * tx; v = -(2 * (y + .5) / H - 1) * tx * H / W; zz = np.minimum(z, 1e7)
+    def track(k):
+        C = np.array(cams[1]['M']); P = (np.stack([u, v, -np.ones_like(u)], -1) @ C[:3, :3].T) * zz[..., None]; out = []
+        for c in (cams[0], cams[2]):
+            M = np.array(c[k]); q = (P + (C[:3, 3] - M[:3, 3])) @ M[:3, :3]; t2 = 18 / c['lens']; w = np.maximum(-q[..., 2], 1e-9); out.append(np.stack([(q[..., 0] / w / t2 + 1) * W / 2 - .5 - x, (-q[..., 1] / w / t2 * W / H + 1) * H / 2 - .5 - y], -1))
+        return out[1] - out[0]
+    if 'S' in cams[0]: m = cams[1]['w']; d = track('S') * (1 - m) + track('M') * m
+    else: d = track('M')
+    d = d * SHUTTER; l = np.sqrt((d**2).sum(-1, keepdims=True)) + 1e-6; mx = .045 * W; d = d / l * mx * np.tanh(l / mx); d = cv2.GaussianBlur(d.astype(np.float32), (0, 0), 3.5 * W / 1920)
     if np.percentile(np.abs(d), 99.5) < .6: return im
     acc = np.zeros_like(im)
     for k in range(n): s = (k + .5) / n - .5; acc += cv2.remap(im, x + d[..., 0] * s, y + d[..., 1] * s, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -58,6 +63,6 @@ if __name__ == '__main__':
         else: im, al, z, _ = read(p); z = np.where((z <= 1e-9) | (z > 1e8), 1e6, z).astype(np.float32)
         im = im * ex
         if os.environ.get('LINEAR') and (sh == 'W'): import plates; plates.wexr(os.path.join(sys.argv[1], '%s_%05d_lin.exr' % (sh, f)), im)
-        if sh == 'A': im = im * 1.12
-        im = motion_blur(im.astype(np.float32), z, json.load(open(p[:-4] + '.json')))
+        if sh == 'A': import world as WD; im = im * (WD.exposure(f - 264) if f < 900 else 1.12)
+        im = im.astype(np.float32); cj = p[:-4] + '.json'; im = motion_blur(im, z, json.load(open(cj))) if os.path.exists(cj) else im
         save8(tonemap(bloom(im)), os.path.join(sys.argv[1], '%s_%05d.jpg' % (sh, f)))
