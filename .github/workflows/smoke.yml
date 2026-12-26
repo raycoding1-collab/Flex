@@ -1,0 +1,31 @@
+name: smoke
+on:
+  push:
+    paths: ['farm/smoke.txt']
+jobs:
+  node:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        node: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/blender, key: blender-5.1.2 }
+      - run: ./farm/setup.sh
+      - run: |
+          mkdir -p out
+          { echo "node ${{ matrix.node }}"; lscpu | grep 'Model name'; nproc; free -g | sed -n 2p; ~/blender/blender -b -P farm/smoke.py -- $PWD/out/smoke_${{ matrix.node }}.png | grep SMOKE; } | tee out/log_${{ matrix.node }}.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: "smoke-${{ matrix.node }}", path: out, retention-days: 1 }
+  gather:
+    needs: node
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, merge-multiple: true }
+      - run: cat all/log_*.txt; ls all | wc -l
+      - uses: actions/upload-artifact@v4
+        with: { name: gathered, path: all, retention-days: 1 }
