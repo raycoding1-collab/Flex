@@ -1,0 +1,55 @@
+name: render
+on:
+  push:
+    paths: ['farm/job.json']
+permissions:
+  contents: write
+concurrency: { group: render, cancel-in-progress: true }
+env: { NODES: 20 }
+jobs:
+  world:            # phase 1: butterfly, meadow, spring, turtle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 20, matrix: { node: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/blender, key: blender-5.1.2-py-v3 }
+      - run: ./farm/setup.sh
+      - run: ~/blender/5.1/python/bin/python3.13 farm/node.py 1 ${{ matrix.node }} $NODES
+      - uses: actions/upload-artifact@v4
+        with: { name: "f1-${{ matrix.node }}", path: out, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "lin-${{ matrix.node }}", path: lin, retention-days: 5, compression-level: 0, if-no-files-found: ignore }
+  cosmos:           # phase 2: dewdrop + web (needs the finished turtle footage) and the universe
+    needs: world
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 20, matrix: { node: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/blender, key: blender-5.1.2-py-v3 }
+      - run: ./farm/setup.sh
+      - uses: actions/download-artifact@v4
+        with: { pattern: lin-*, path: lin, merge-multiple: true }
+      - run: ~/blender/5.1/python/bin/python3.13 farm/node.py 2 ${{ matrix.node }} $NODES
+      - uses: actions/upload-artifact@v4
+        with: { name: "f2-${{ matrix.node }}", path: out, retention-days: 5, compression-level: 0 }
+  assemble:
+    needs: cosmos
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/blender, key: blender-5.1.2-py-v3 }
+      - run: ./farm/setup.sh; sudo apt-get install -y -qq ffmpeg >/dev/null
+      - uses: actions/download-artifact@v4
+        with: { pattern: f*, path: frames, merge-multiple: true }
+      - run: |
+          PY=~/blender/5.1/python/bin/python3.13; ls frames | wc -l
+          [ -f film/score.py ] && $PY film/score.py score.wav || true
+          export STRIDE=$(python3 -c "import json;print(json.load(open('farm/job.json')).get('stride',1))"); TAG=$(python3 -c "import json;print(json.load(open('farm/job.json'))['tag'])")
+          $PY film/edit.py frames $TAG.mp4 score.wav; ls -la *.mp4
+          gh release create "$TAG" $TAG.mp4 --prerelease --target "$GITHUB_SHA" --title "Render $TAG" --notes "Automated render output" || gh release upload "$TAG" $TAG.mp4 --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }
