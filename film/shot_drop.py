@@ -82,7 +82,7 @@ def setup(sc, fr, preview):
     V, F = ell(); hm, dm = mat_drop(hero_img, True), mat_drop(atlas, False); st['mats'] = (hm, dm)
     mesh('hero', V, F, hm); proto = mesh('d', V, F, dm, do_link=False)
     parts, sites = web(); th = material('silk', lambda g: g.out(g.n('ShaderNodeAddShader', {0: g.n('ShaderNodeBsdfHairPrincipled' if False else 'ShaderNodeBsdfAnisotropic', {'Color': (.75, .78, .82), 'Roughness': .22}), 1: g.n('ShaderNodeBsdfTranslucent', {0: (.55, .56, .6)})})))
-    V, F = join(parts); st['web'] = mesh('web', V, F, th); P = np.array([s[0] for s in sites]); S = np.array([s[1] for s in sites]); r = np.random.default_rng(6)
+    V, F = join(parts); st['web'] = mesh('web', V, F, th); V = np.asarray(V); P = np.array([s[0] for s in sites]); S = np.array([s[1] for s in sites]); r = np.random.default_rng(6)
     # hang the hero: its thread passes just above it
     ok = np.linalg.norm(P, axis=1) > 1.9 + 1.4 * S; P, S = P[ok], S[ok]; n = len(P); P[:, 2] -= S * .55
     # drop overlapping beads
@@ -94,7 +94,10 @@ def setup(sc, fr, preview):
             if j > i and np.linalg.norm(P[i] - P[j]) < (S[i] + S[j]) * .97: dead[j] = True
     P, S = P[~dead], S[~dead]; n = len(P); print('drops', n)
     sc3 = np.stack([S, S, S * 1.04], 1); st['drops'] = scatter('beads', P, np.tile([1., 0, 0, 0], (n, 1)), sc3, [proto], None, dict(pl=np.where(r.random(n) < np.where(S > .5, .95, np.where(S > .3, .45, .16)), r.choice([0, 1, 2, 3, 4, 5], n, p=[.22, .13, .17, .20, .10, .18]), r.integers(6, 8, n)).astype(float), br=np.minimum(9., .30 * r.pareto(1.25, n) + .10)))
-    t = np.linspace(-1, 1, 60); H = np.stack([t * 5.2, 0 * t, .985 - .55 * (1 - (t)**2) * 0 + .10 * t**2 * 4], 1); v, f = tube(H, .024, 5); mesh('hthread', v, f, th)
+    ends = []      # tie the hero's thread to the nearest strands on either side
+    for sd in (-1, 1):
+        q = V[(V[:, 0] * sd > 3.4) & (V[:, 0] * sd < 8.) & (np.abs(V[:, 1]) < 1.5)]; ends.append(q[np.argmin(np.abs(q[:, 2] - .985 - .0148 * q[:, 0]**2) + .12 * np.abs(np.abs(q[:, 0]) - 4.8))])
+    t = np.linspace(0, 1, 40)[:, None]; side = [np.array([[0, 0, .985]]) * (1 - np.hstack([t, t, t**2])) + e * np.hstack([t, t, t**2]) for e in ends]; H = np.vstack([side[0][::-1], side[1][1:]]); v, f = tube(H, .024, 5); mesh('hthread', v, f, th)
     def wf(g):
         t = g.N.new('ShaderNodeTexEnvironment'); t.image = bpy.data.images.load(bg); m = g.n('ShaderNodeMapping', {'Rotation': (0, 0, math.radians(-66))}, out=None, vector_type='POINT'); g.L.new(g.tc('Generated'), m.inputs[0]); g.L.new(m.outputs[0], t.inputs[0]); b = g.N.new('ShaderNodeBackground'); b.name = 'BG'; g.L.new(t.outputs[0], b.inputs[0]); b.inputs[1].default_value = 1.7; g.L.new(b.outputs[0], g.N.new('ShaderNodeOutputWorld').inputs[0])
     world_nodes(sc, wf); st['sun'] = sun((-.25, .92, .42), 5.0, (1., .78, .5), .02); st['key'] = sun((-.52, -.55, .66), 2.4, (1., .93, .82), .10); st['cam'] = camera(sc, (.02, 5e4)); sc.cycles.max_bounces = 5; sc.cycles.transmission_bounces = 4; sc.cycles.blur_glossy = 0.2; return st
