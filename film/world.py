@@ -160,12 +160,12 @@ def wing_angle(f):
 NBIRD = 46
 def bird_verts(t):
     """a flock wheeling over the lake"""
-    rng = np.random.default_rng(77); i = np.arange(NBIRD); o = rng.normal(0, 1, (NBIRD, 3)) * [17, 11, 5]; ph = rng.uniform(0, 6.28, NBIRD); sp = rng.uniform(.96, 1.04, NBIRD)
+    z = 1 - float(smooth(t, 11.6, 14.4)); rng = np.random.default_rng(77); i = np.arange(NBIRD); o = rng.normal(0, 1, (NBIRD, 3)) * [17, 11, 5]; ph = rng.uniform(0, 6.28, NBIRD); sp = rng.uniform(.96, 1.04, NBIRD)
     def pos(tt): a = -.55 + tt * .13 * sp; r = 74 + o[:, 0] + 9 * np.sin(tt * .5 + ph); return np.stack([r * np.cos(a + o[:, 1] / 74), r * np.sin(a + o[:, 1] / 74), 105 + o[:, 2] + 4 * np.sin(tt * .8 + ph) + 5.0 * tt], 1)
     p = pos(t); d = pos(t + .05) - p; d /= np.linalg.norm(d, axis=1, keepdims=True); s = np.cross(d, [0, 0, 1.]); s /= np.linalg.norm(s, axis=1, keepdims=True); u = np.cross(s, d)
     fl = np.sin(t * 9.5 * sp + ph); V = []
     for q in range(NBIRD):
-        def w(x, y, z): return p[q] + s[q] * x + d[q] * y + u[q] * z
+        def w(x, y, h): return p[q] + (s[q] * x + d[q] * y + u[q] * h) * z      # lost to distance well before the flock leaves the scene
         V += [w(0, .95, 0), w(.12, 0, 0), w(0, -.9, 0), w(-.12, 0, 0)]
         for sg in (1, -1): e = .55 * fl[q]; V += [w(0, .28, .02), w(sg * .95, .34, e * .8), w(sg * 1.9, -.10, e * 1.35 - .25 * abs(fl[q])), w(sg * .85, -.22, e * .75)]
     return np.array(V)
