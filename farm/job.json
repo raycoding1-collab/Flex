@@ -14,5 +14,20 @@
  "step": 12,
  "adaptive": 0.02,
  "preview": false,
- "revision": 3
+ "revision": 4,
+ "only": [
+  [
+   "W",
+   46,
+   132
+  ],
+  [
+   "E",
+   26,
+   136
+  ]
+ ],
+ "reuse": [
+  52021562696
+ ]
 }

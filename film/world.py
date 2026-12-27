@@ -101,7 +101,7 @@ def ground(xy):
 def meadow(S, lo, preview):
     import plants as PL
     rng = np.random.default_rng(12); g = np.linspace(-34, 34, 420); X, Y = np.meshgrid(g, g, indexing='ij'); xy = np.stack([X.ravel(), Y.ravel()], 1) + F0; z = ground(xy); r = np.hypot(X.ravel(), Y.ravel())
-    lake = np.hypot(xy[:, 0] / 126, xy[:, 1] / 108); z = z - smooth(r, 24, 34) * 2.5 - smooth(lake, 1.11, 1.05) * 0 - (lake < 1.075) * 3.0
+    lake = np.hypot(xy[:, 0] / 126, xy[:, 1] / 108); z = z - smooth(r, 24, 34) * 2.5 - smooth(1.079 - lake, 0, .013) * 3.0      # a rounded bank, not a cut along the grid
     def soil(g):
         P = g.tc('Object'); n = g.noise(P, 1.3, 8, .65); e = g.vm('LENGTH', g.vm('MULTIPLY', P, (1 / 126, 1 / 108, 0))); q = g.m('ADD', e, g.m('MULTIPLY', g.m('SUBTRACT', g.noise(P, .55, 7, .6), .5), .035))
         crust = g.ramp(g.map(q, 1.03, 1.125), [(0, (.20, .055, .014)), (.25, (.46, .17, .035)), (.45, (.62, .42, .20)), (.68, (.46, .39, .28)), (.85, (.16, .13, .06))])

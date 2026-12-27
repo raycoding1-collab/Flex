@@ -72,7 +72,10 @@ def web(seed=3, nr=34, turns=30, R0=9., R1=112., hub=HUB):
 def camera_at(f):
     t = f / 24.; K = np.array([0, 1.0, 2.2, 3.6, 5.2, 7.0, 9.0, 11.]); d = math.exp(PchipInterpolator(K, np.log([1.17, 1.24, 2.7, 6.2, 19., 66., 215., 430.]))(min(t, 11.)))
     az = .42 * smooth(t, 1.2, 7.5) - .30 * smooth(t, 6, 11); el = .16 * smooth(t, 1.5, 6) - .10 * smooth(t, 6, 11); v = np.array([np.sin(az) * np.cos(el), -np.cos(az) * np.cos(el), np.sin(el)])
-    w = float(smooth(math.log(d), math.log(16), math.log(190))); tg = HUB * w; return tg + v * d, tg, np.array([0, 0, 1.]), 38., d - .75 * (1 - w), (None if t < 1.45 else float(np.interp(math.log(d), np.log([1.6, 2.7, 6.5, 19, 58, 150, 330]), [2.0, .45, .10, .055, .055, .08, .12])))
+    w = float(smooth(math.log(d), math.log(16), math.log(190))); tg = HUB * w; MM = .038
+    # focus: the near face and the rim of the drop share the depth of field, so the world inside stays crisp; the lens opens up as we back away
+    a, b = 1 / (d - 1), d / (d * d - 1); A1 = 1.7 / (1013 * (a - b)); foc, fst = d - .75 * (1 - w), float(np.interp(math.log(d), np.log([1.6, 2.7, 6.5, 19, 58, 150, 330]), [2.0, .45, .10, .055, .055, .08, .12])); q = float(smooth(t, 4.6, 5.6))
+    A = min(A1, MM / fst) * float(smooth(t, 1.1, 2.6)); fz = 2 / (a + b); A, foc = A * (1 - q) + MM / fst * q, 1 / ((1 - q) / fz + q / foc); return tg + v * d, tg, np.array([0, 0, 1.]), 38., foc, (MM / A if A > 1e-6 else None)
 
 def setup(sc, fr, preview):
     pd = os.environ.get('PLATES', 'plates'); st = {'pd': pd}; bg = os.path.join(pd, 'bokeh.png')

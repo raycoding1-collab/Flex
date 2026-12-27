@@ -16,7 +16,9 @@ jobs:
       - uses: actions/cache@v4
         with: { path: ~/blender, key: blender-5.1.2-py-v3 }
       - run: ./farm/setup.sh
-      - run: ~/blender/5.1/python/bin/python3.13 farm/node.py 0 0 1
+      - run: ./farm/reuse.sh shared shared      # a patch render keeps the geometry of the run it patches
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: "[ -f shared/turtle.npz ] || ~/blender/5.1/python/bin/python3.13 farm/node.py 0 0 1"
       - uses: actions/upload-artifact@v4
         with: { name: shared, path: shared, retention-days: 5, compression-level: 0 }
   world:            # phase 1: butterfly, meadow, spring, turtle
